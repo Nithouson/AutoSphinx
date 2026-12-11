@@ -1,0 +1,64 @@
+from pattern_gen import *
+
+'''
+print(generate_puzzle("x.x...x.x"+
+                ".x..x..x."+
+                "x.x...x.x"+
+                "...x.x..."+
+                ".x..x..x."+
+                "...x.x..."+
+                "x.x...x.x"+
+                ".x..x..x."+
+                "x.x...x.x"
+                ))
+'''
+
+'''
+print(generate_puzzle(  "..xxxxx.."+
+                        ".x.....x."+
+                        "x.......x"+
+                        "x..x.x..x"+
+                        "x.......x"+
+                        "x.x...x.x"+
+                        "x..xxx..x"+
+                        ".x.....x."+
+                        "..xxxxx.."
+                        ))
+'''
+'''
+print(generate_puzzle(  "..x...x.."+
+                        ".x.x.x.x."+
+                        "x...x...x"+
+                        "x.x...x.x"+
+                        "x..x.x..x"+
+                        ".x..x..x."+
+                        "..x...x.."+
+                        "...x.x..."+
+                        "....x...."
+                        ))
+'''
+
+'''
+print(generate_puzzle(  ".xx....xx"+
+                        "x..x..x.."+
+                        "xxxx..x.."+
+                        "x..x..x.."+
+                        "x..xxx.xx"+
+                        "...x..x.."+
+                        "...xxx..."+
+                        "...x..x.."+
+                        "...xxx..."
+                        ))
+'''
+
+
+print(generate_puzzle(  "..x..x..x"+
+                        ".x..x..x."+
+                        "x..x..x.."+
+                        "..x..x..x"+
+                        ".x..x..x."+
+                        "x..x..x.."+
+                        "..x..x..x"+
+                        ".x..x..x."+
+                        "x..x..x.."
+                        ))
