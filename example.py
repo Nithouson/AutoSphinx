@@ -25,17 +25,18 @@ print(generate_puzzle(  "..xxxxx.."+
                         "..xxxxx.."
                         ))
 '''
+
 '''
-print(generate_puzzle(  "..x...x.."+
+print(generate_puzzle(  "x.x...x.x"+
                         ".x.x.x.x."+
                         "x...x...x"+
                         "x.x...x.x"+
-                        "x..x.x..x"+
-                        ".x..x..x."+
+                        "x.......x"+
+                        ".x.....x."+
                         "..x...x.."+
-                        "...x.x..."+
-                        "....x...."
-                        ))
+                        ".x.x.x.x."+
+                        "x...x...x"
+                        , difficulty="Hard"))
 '''
 
 '''
@@ -51,7 +52,7 @@ print(generate_puzzle(  ".xx....xx"+
                         ))
 '''
 
-
+'''
 print(generate_puzzle(  "..x..x..x"+
                         ".x..x..x."+
                         "x..x..x.."+
@@ -60,5 +61,17 @@ print(generate_puzzle(  "..x..x..x"+
                         "x..x..x.."+
                         "..x..x..x"+
                         ".x..x..x."+
-                        "x..x..x.."
-                        ))
+                        "x..x..x..",
+                        difficulty="Hard"))
+'''
+
+print(generate_puzzle(  "..xxxxx.."+
+                        ".x.....x."+
+                        "x.......x"+
+                        "x..xxx..x"+
+                        "x..x.x..x"+
+                        "x..xxx..x"+
+                        "x.......x"+
+                        ".x.....x."+
+                        "..xxxxx..",
+                        difficulty="Hard"))

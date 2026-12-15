@@ -21,7 +21,7 @@ pattern = (
     ".x..x..x."
     "x.x...x.x"
 )
-result = generate_puzzle(pattern, max_attempts=1000, difficulty="Regular")
+result = generate_puzzle(pattern, max_attempts=2000, difficulty="Regular")
 if result["status"] == "success":
     print(result["puzzle"])
     print(result["solution"])
@@ -34,19 +34,27 @@ else:
 
 ### Generate a puzzle
 
-`pattern_gen.generate_puzzle(pattern, max_attempts=1000, difficulty="Regular")` generates a random completed grid per attempt, copies its digits into the requested clue positions, and checks uniqueness. The case-sensitive `difficulty` argument controls which unique puzzles qualify.
+`pattern_gen.generate_puzzle(pattern, max_attempts=2000, difficulty="Regular")` generates a random completed grid per attempt, copies its digits into the requested clue positions, and checks uniqueness. The case-sensitive `difficulty` argument controls which unique puzzles qualify.
 
 | Value | Acceptance condition |
 |---|---|
 | `"None"` (a string) | The puzzle has exactly one solution. |
 | `"Regular"` (default) | `solve_regular` also reaches that solution. A singles-only puzzle qualifies. A stalled solve spends one attempt and generation continues. |
-| `"Hard"` | Calls `solve_hard` on a unique candidate. The current placeholder raises `NotImplementedError` at that point. |
+| `"Hard"` | After uniqueness is confirmed, `solve_regular` must stall and `solve_hard(puzzle, unique_condition=True)` must reach the verified solution. A Regular-solvable puzzle or a stalled Hard solve spends one attempt and generation continues. |
 
 | Returned `status` | `attempts` | `puzzle` and `solution` |
 |---|---|---|
 | `"success"` | Number of grids tried, including the accepted grid | The puzzle with dots and its fully filled solution. |
 | `"impossible"` | `0` | Both `None`. A precheck proved the pattern cannot yield a unique puzzle. |
 | `"exhausted"` | `max_attempts` | Both `None`. The search used its budget. |
+
+An `"exhausted"` result includes three integer counts that sum to `attempts`.
+
+- `multiple_solutions` counts puzzles with at least two solutions.
+- `too_easy` counts unique puzzles solved by Regular when Hard was requested.
+- `too_hard` counts unique puzzles on which the requested Regular or Hard solver stalled.
+
+Unused categories have count zero.
 
 **Tip:** If generation returns `"exhausted"`, retry the same pattern to sample fresh grids, or increase the budget with `max_attempts=5000`. If your layout is flexible, change one or more `.` positions to `x` to add clues and try again.
 
@@ -64,32 +72,48 @@ The prechecks detect fewer than 17 clues, two empty rows in the same three-row b
 
 ### Solve logically
 
-`solve_logical.solve_regular(board)` returns a dictionary with `status`, `board`, and `steps`. The board contains all placements made so far. The ordered list of steps records each productive deduction. Malformed input raises `ValueError`.
+| Function in `solve_logical.py` | Techniques available |
+|---|---|
+| `solve_regular(board)` | Families 1–5. |
+| `solve_hard(board, unique_condition=False)` | Regular first, then families 6–14 in order. Only family 9 (Unique Rectangles) requires `unique_condition=True`. |
+
+Passing `unique_condition=True` asserts that the input has a unique solution. The generator checks this with `count_solutions` before enabling Unique Rectangles. Both logical solvers raise `ValueError` for malformed boards. `solve_hard` also requires a boolean for `unique_condition`.
+
+Both return a dictionary with `status`, `board`, and `steps`. The board includes all placements made so far. The steps record productive deductions in order.
 
 - `"solved"` means the returned board is complete and valid.
-- `"stalled"` means empty cells remain and a complete scan found no further Regular deduction.
-- `"contradiction"` means the solver found a repeated digit in a unit, an empty cell with no candidate, or a missing digit with no possible location in a unit.
+- `"stalled"` means empty cells remain and a full scan found no further deduction in the selected profile.
+- `"contradiction"` means a unit repeats a digit, an empty cell has no candidate, or a missing digit has no possible location in a unit.
 
-For example, this trace entry reserves digits 2 and 4 for two cells in row 4. It removes candidate 4 from three other cells.
+
+#### Print the full solve path
+
+Pass either logical solver's result to `format_solve_path` to print the status,
+current board, and every deduction in order. Each numbered step names the
+technique and shows the placement or candidate removals.
 
 ```python
-{
-    "technique": "naked_pair",
-    "cells": ("R4C2", "R4C7"),
-    "digits": "24",
-    "unit": "R4",
-    "placement": None,
-    "eliminations": (("R4C4", "4"), ("R4C5", "4"), ("R4C6", "4")),
-}
+from solve_logical import format_solve_path, solve_hard
+
+puzzle = "018050000060000049900207000700006030000308000030500007000709004450000070000020360"
+print(format_solve_path(solve_hard(puzzle.replace("0", "."))))
 ```
 
-`cells` identifies the cells establishing the deduction. `digits` contains the relevant digits in ascending order. Unit labels use `R1`–`R9`, `C1`–`C9`, or `B1`–`B9` (boxes numbered in row-major order). A naked single has `unit=None`. A placement step stores a `(cell, digit)` pair in `placement` and an empty tuple in `eliminations`. Replaying it also removes that digit from every empty peer.
+### Get one deduction
 
-## Regular techniques
+The functions in `strategies.py` accept a row-major list of 81 candidate sets containing digit characters. Filled cells use empty sets. Each function leaves its input intact and returns its first productive step or `None`. Low-level steps use zero-based cell indices. Both public logical solvers convert those indices to labels such as `R1C1`.
+
+- Regular functions, in order, are `singles`, `pairs`, `pointing`, `box_line_reduction`, and `triples`.
+- Hard adds `quads`, `x_wing`, `y_wing`, `unique_rectangles`, `swordfish`, `xyz_wing`, `chute_remote_pairs`, `rectangle_elimination`, and `w_wing`.
+- Call `chute_remote_pairs(candidates, board)` with the **current** board so the strategy can read placed digits. All other strategy functions take only `candidates`. Calling `unique_rectangles` directly assumes uniqueness.
+
+## Techniques
 
 A **unit** is a row, column, or 3×3 box. A **line** is a row or column. Distinct cells that share a unit are **peers**. Let `C(s)` be the current candidate digits for empty cell `s`. Initially, it contains every digit absent from its filled peers. For a digit `d` missing from unit `U`, let `P(U,d)` be the set of empty cells in `U` whose candidates include `d`.
 
 The solver scans the following families in order. Within singles, pairs, and triples it tries the naked form first. It applies one placement or one group of eliminations, keeps all candidate removals, and restarts at singles. An elimination counts as a step only when it removes a current candidate.
+
+### Regular techniques
 
 | Family | Detection | Deduction |
 |---|---|---|
@@ -104,7 +128,75 @@ The solver scans the following families in order. Within singles, pairs, and tri
 
 For example, `{2,5}`, `{2,8}`, and `{5,8}` form a naked triple. Together the three cells must use 2, 5, and 8, so all three digits can be removed elsewhere in the unit.
 
-For a single hint, the functions `singles`, `pairs`, `pointing`, `box_line_reduction`, and `triples` in `strategies.py` each accept a row-major list of 81 candidate sets containing digit characters. Filled cells use empty sets. Each function leaves its input intact and returns the first productive step or `None`. These low-level steps use zero-based cell indices. The public `solve_regular` trace converts them to one-based row and column labels.
+### Hard techniques
+
+Hard starts with all Regular techniques and continues with the following families. Only Unique Rectangles use the uniqueness premise.
+
+#### 6. Quads (naked and hidden)
+
+**Naked quad.** In one unit `U`, choose four distinct empty cells. If the union of their candidate sets is exactly four digits `D`, those cells must use all of `D`. Remove `D` from every other cell in `U`.
+
+**Hidden quad.** Choose four distinct missing digits in `U`. If the union of their possible locations is exactly four cells, restrict those cells to the four digits. [Naked Candidates](https://www.sudokuwiki.org/Naked_Candidates#NQ) · [Hidden Candidates](https://www.sudokuwiki.org/Hidden_Candidates)
+
+#### 7. X-Wing
+
+For digit `d`, choose two rows in which `P(row,d)` consists of exactly two cells in the same two columns. Each selected row must place one `d`, in a different column. Remove `d` from the two columns outside those rows. Also apply the rule with rows and columns exchanged. [X-Wing](https://www.sudokuwiki.org/X_Wing_Strategy)
+
+#### 8. Y-Wing
+
+For distinct digits `x,y,z`, a pivot with `C(p) = {x,y}` sees two wings with exact candidate sets `C(a) = {x,z}` and `C(b) = {y,z}`. Either pivot value forces one wing to take `z`. Remove `z` from every other cell that sees both wings. [Y-Wing](https://www.sudokuwiki.org/Y_Wing_Strategy)
+
+#### 9. Unique Rectangles
+
+Choose four empty corners in exactly two rows, two columns, and two boxes. Each corner contains the same base pair `D = {x,y}`. Under uniqueness, at least one corner must take a digit outside `D`. Otherwise the corners alternate between `x` and `y`, and swapping the two digits gives a second completion. A corner with candidates outside `D` is a **roof**.
+
+| Type | Detection | Elimination |
+|---|---|---|
+| 1 | Three corners have exactly `D`. Only one roof has extra candidates. | Remove both base digits from the roof. |
+| 2 | Two roofs share a line and box. Both have the same sole extra digit `z`. | Remove `z` from cells outside the rectangle that see both roofs. |
+| 2B | As in Type 2, but the roofs share a line across different boxes. | Apply the same common-peer elimination. |
+| 2C | The roofs are diagonal, with the same sole extra digit `z`. A third corner may also contain `z`. | Remove `z` from outside cells that see **every** corner containing `z`. |
+| 2D | Two roofs share a unit `U`. Outside the roofs, the union of `P(U,x)` and `P(U,y)` contains exactly one cell `t`. | Restrict `C(t)` to `D`. At least one roof takes an extra digit, so a base digit must go in `t`. |
+
+The subtype names follow SudokuWiki. [Unique Rectangles](https://www.sudokuwiki.org/Unique_Rectangles)
+
+#### 10. Swordfish
+
+Choose three rows where `d` has two or three possible locations per row and the union of their column indices is exactly three columns. Remove `d` from those columns outside the three rows. For example, column sets `{2,5}`, `{5,8}`, and `{2,8}` suffice. Also scan with rows and columns exchanged. [Swordfish](https://www.sudokuwiki.org/Sword_Fish_Strategy)
+
+#### 11. XYZ-Wing
+
+For distinct digits `x,y,z`, the pivot has exactly `{x,y,z}` and sees two wings with exactly `{x,z}` and `{y,z}`. One of the three cells must take `z`. Remove `z` from every other cell that sees **the pivot and both wings**. Visibility of the pivot matters because the pivot itself can take `z`. [XYZ-Wing](https://www.sudokuwiki.org/XYZ_Wing)
+
+#### 12. Chute Remote Pairs
+
+In a horizontal band, find two non-peer cells with the same pair `{x,y}` in different rows and boxes. Let `T` be the three cells where the unused row meets the unused box. A digit is absent from `T` only if it appears neither as a placed digit nor as a candidate there.
+
+If `x` is absent from `T`, the two endpoints cannot both take `x`, since then the unused box would have nowhere for `x`. Remove **`y`** from every common peer. Test the converse by exchanging `x` and `y`. If both digits are absent, remove both from common peers and from all other cells in each endpoint’s own row–box intersection. For a vertical stack, use columns throughout. [Chute Remote Pairs](https://www.sudokuwiki.org/Chute_Remote_Pairs)
+
+#### 13. Rectangle Elimination
+
+For digit `d`, choose a line with exactly two
+candidate cells `h` and `a` in different boxes. On the perpendicular line
+through `h`, choose a candidate `t` outside its box. If the opposite corner
+box has at least one candidate for `d` and every such cell sees `t` or `a`,
+remove `d` from `t`. Placing it there forces `a=d` and leaves the box
+without a location for `d`. If the perpendicular line also has exactly two
+locations, `h` and `t`, the same argument eliminates `d` from `a`. Both
+orientations work independently of uniqueness. [Rectangle Elimination](https://www.sudokuwiki.org/Rectangle_Elimination)
+
+#### 14. W-Wing
+
+Choose non-peer cells `A,B` with `C(A) = C(B) = {x,y}`.
+Find a unit `U` with `P(U,x) = {p,q}`, where the four cells are distinct,
+`A` sees `p`, and `B` sees `q`. Both wings taking `x` would exclude it from
+both locations in `U`. At least one wing therefore takes `y`. Remove `y`
+from all common peers of the wings. Try each digit as the bridge digit.
+Two peer cells with the same two candidates also supply a strong link on
+each digit because they must take opposite values. This covers the four-cell
+remote pair. When separate bridges prove both eliminations for the same
+wings (a split double), record both in one step. Uniqueness is unnecessary.
+[W-Wing](https://www.sudokuwiki.org/W_Wing_Strategy)
 
 ## References
 
