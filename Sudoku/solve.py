@@ -1,19 +1,25 @@
 from random import Random
 
+try:
+    from .layout import get_layout
+except ImportError:
+    from layout import get_layout
 
-def count_solutions(board: str) -> dict[str, int | str | None]:
+
+def count_solutions(board: str, side: int = 9) -> dict[str, int | str | None]:
     """Return status (0, 1, or 2) and up to two distinct completed boards.
 
-    Input uses digits 1-9 and dots in row-major order. The solution and
-    solution2 fields hold 81-character row-major strings when found, or None.
-    A status of 2 means at least two solutions. Malformed input raises ValueError.
+    Input uses digits 1 through `side` and dots in row-major order. `side` must
+    be 6 or 9. A status of 2 means at least two solutions. Malformed input
+    raises ValueError.
     """
-    if not isinstance(board, str) or len(board) != 81 or any(
-        cell not in ".123456789" for cell in board
+    layout = get_layout(side)
+    if not isinstance(board, str) or len(board) != side * side or any(
+        cell not in "." + layout.digits for cell in board
     ):
-        raise ValueError("board must be an 81-character string of digits 1-9 and dots")
+        raise ValueError(f"board must be a {side * side}-character string of digits 1-{side} and dots")
 
-    solutions = _find_solutions(board, limit=2)
+    solutions = _find_solutions(board, limit=2, side=side)
     return {
         "status": len(solutions),
         "solution": solutions[0] if solutions else None,
@@ -21,17 +27,20 @@ def count_solutions(board: str) -> dict[str, int | str | None]:
     }
 
 
-def _find_solutions(board: str, limit: int, rng: Random | None = None) -> list[str]:
+def _find_solutions(
+    board: str, limit: int, rng: Random | None = None, side: int = 9
+) -> list[str]:
     """Search a validated board, optionally randomizing cell and digit order."""
-    all_digits = 0x1FF
-    rows = [0] * 9
-    columns = [0] * 9
-    boxes = [0] * 9
+    layout = get_layout(side)
+    all_digits = (1 << side) - 1
+    rows = [0] * side
+    columns = [0] * side
+    boxes = [0] * len(layout.boxes)
     empty = []
 
     for index, cell in enumerate(board):
-        row, column = divmod(index, 9)
-        box = (row // 3) * 3 + column // 3
+        row, column = divmod(index, side)
+        box = layout.box_index(index)
         if cell == ".":
             empty.append((row, column, box))
             continue
@@ -67,9 +76,9 @@ def _find_solutions(board: str, limit: int, rng: Random | None = None) -> list[s
         # Keep the chosen cell outside the suffix searched by recursive calls.
         empty[depth], empty[best] = empty[best], empty[depth]
         row, column, box = empty[depth]
-        cell_index = row * 9 + column
+        cell_index = row * side + column
         if rng is not None and choices.bit_count() > 1:
-            digits = [1 << i for i in range(9) if choices & (1 << i)]
+            digits = [1 << i for i in range(side) if choices & (1 << i)]
             rng.shuffle(digits)
         else:
             digits = None

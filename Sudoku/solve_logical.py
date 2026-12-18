@@ -2,53 +2,62 @@
 
 from functools import partial
 
-from strategies import (
-    DIGITS, PEERS, UNITS, Candidates, Step, box_line_reduction, pairs,
-    chute_remote_pairs, pointing, quads, rectangle_elimination, singles, swordfish, triples,
-    unique_rectangles, w_wing, x_wing, xyz_wing, y_wing,
-)
+try:
+    from .layout import SudokuLayout, get_layout
+    from .strategies import (
+        Candidates, Step, box_line_reduction, chute_remote_pairs, pairs, pointing,
+        quads, rectangle_elimination, singles, swordfish, triples,
+        unique_rectangles, w_wing, x_wing, xyz_wing, y_wing,
+    )
+except ImportError:
+    from layout import SudokuLayout, get_layout
+    from strategies import (
+        Candidates, Step, box_line_reduction, chute_remote_pairs, pairs, pointing,
+        quads, rectangle_elimination, singles, swordfish, triples,
+        unique_rectangles, w_wing, x_wing, xyz_wing, y_wing,
+    )
 
 
-def _contradiction(cells: list[str], candidates: Candidates) -> bool:
+def _contradiction(cells: list[str], candidates: Candidates, layout: SudokuLayout) -> bool:
     if any(value == "." and not options for value, options in zip(cells, candidates)):
         return True
-    for unit in UNITS:
+    for unit in layout.units:
         filled = [cells[cell] for cell in unit if cells[cell] != "."]
         if len(filled) != len(set(filled)):
             return True
         available = set(filled).union(*(candidates[cell] for cell in unit))
-        if len(available) != 9:
+        if len(available) != layout.side:
             return True
     return False
 
 
-def _cell_label(index: int) -> str:
-    row, column = divmod(index, 9)
+def _cell_label(index: int, side: int) -> str:
+    row, column = divmod(index, side)
     return f"R{row + 1}C{column + 1}"
 
 
-def _trace_step(step: Step) -> dict:
+def _trace_step(step: Step, side: int) -> dict:
     placement = step["placement"]
     return {
         **step,
-        "cells": tuple(_cell_label(cell) for cell in step["cells"]),
-        "placement": (_cell_label(placement[0]), placement[1]) if placement else None,
-        "eliminations": tuple((_cell_label(cell), digit) for cell, digit in step["eliminations"]),
+        "cells": tuple(_cell_label(cell, side) for cell in step["cells"]),
+        "placement": (_cell_label(placement[0], side), placement[1]) if placement else None,
+        "eliminations": tuple((_cell_label(cell, side), digit) for cell, digit in step["eliminations"]),
     }
 
 
-def solve_regular(board: str) -> dict:
-    """Solve an 81-character row-major puzzle using Regular deductions.
+def solve_regular(board: str, side: int = 9) -> dict:
+    """Solve a 6x6 or 9x9 row-major puzzle using Regular deductions.
 
     Return status ('solved', 'stalled', or 'contradiction'), the current board,
     and an ordered list of steps. A solved board contains the full solution.
-    Steps label cells R1C1 through R9C9. Placements implicitly remove their
-    digit from all empty peers. Malformed input raises ValueError.
+    Steps use labels such as R1C1. Placements implicitly remove their digit
+    from all empty peers. Malformed input raises ValueError.
     """
-    return _solve(board, hard=False, unique_condition=False)
+    return _solve(board, hard=False, unique_condition=False, side=side)
 
 
-def solve_hard(board: str, unique_condition: bool = False) -> dict:
+def solve_hard(board: str, unique_condition: bool = False, side: int = 9) -> dict:
     """Use Regular then Hard techniques. Return status, board, and ordered steps.
 
     Passing True asserts the puzzle has a unique solution and enables Unique
@@ -56,31 +65,40 @@ def solve_hard(board: str, unique_condition: bool = False) -> dict:
     """
     if not isinstance(unique_condition, bool):
         raise ValueError("unique_condition must be a boolean")
-    return _solve(board, hard=True, unique_condition=unique_condition)
+    return _solve(board, hard=True, unique_condition=unique_condition, side=side)
 
 
-def _solve(board: str, hard: bool, unique_condition: bool) -> dict:
-    if not isinstance(board, str) or len(board) != 81 or any(
-        cell not in ".123456789" for cell in board
+def _solve(board: str, hard: bool, unique_condition: bool, side: int) -> dict:
+    layout = get_layout(side)
+    if not isinstance(board, str) or len(board) != side * side or any(
+        cell not in "." + layout.digits for cell in board
     ):
-        raise ValueError("board must be an 81-character string of digits 1-9 and dots")
+        raise ValueError(f"board must be a {side * side}-character string of digits 1-{side} and dots")
 
     cells = list(board)
     candidates = [
-        set(DIGITS).difference(cells[peer] for peer in PEERS[cell]) if value == "." else set()
+        set(layout.digits).difference(cells[peer] for peer in layout.peers[cell]) if value == "." else set()
         for cell, value in enumerate(cells)
     ]
-    strategies = [singles, pairs, pointing, box_line_reduction, triples]
+    strategies = [
+        partial(strategy, layout=layout)
+        for strategy in (singles, pairs, pointing, box_line_reduction, triples)
+    ]
     if hard:
-        strategies.extend((quads, x_wing, y_wing))
+        strategies.extend(partial(strategy, layout=layout) for strategy in (quads, x_wing, y_wing))
         if unique_condition:
-            strategies.append(unique_rectangles)
-        strategies.extend((swordfish, xyz_wing, partial(chute_remote_pairs, board=cells),
-                           rectangle_elimination, w_wing))
+            strategies.append(partial(unique_rectangles, layout=layout))
+        strategies.extend(
+            partial(strategy, layout=layout)
+            for strategy in (swordfish, xyz_wing, rectangle_elimination, w_wing)
+        )
+        strategies.insert(
+            -2, partial(chute_remote_pairs, board=cells, layout=layout)
+        )
 
     steps = []
     while True:
-        if _contradiction(cells, candidates):
+        if _contradiction(cells, candidates, layout):
             status = "contradiction"
             break
         if "." not in cells:
@@ -94,12 +112,12 @@ def _solve(board: str, hard: bool, unique_condition: bool) -> dict:
             status = "stalled"
             break
 
-        steps.append(_trace_step(step))
+        steps.append(_trace_step(step, side))
         if step["placement"] is not None:
             cell, digit = step["placement"]
             cells[cell] = digit
             candidates[cell].clear()
-            for peer in PEERS[cell]:
+            for peer in layout.peers[cell]:
                 candidates[peer].discard(digit)
         else:
             for cell, digit in step["eliminations"]:

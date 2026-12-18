@@ -1,4 +1,4 @@
-from pattern_gen import *
+from generator import *
 
 '''
 print(generate_puzzle("x.x...x.x"+
@@ -27,17 +27,19 @@ print(generate_puzzle(  "..xxxxx.."+
 '''
 
 '''
-print(generate_puzzle(  "x.x...x.x"+
+print(generate_puzzle(  "..x...x.."+
                         ".x.x.x.x."+
                         "x...x...x"+
                         "x.x...x.x"+
-                        "x.......x"+
-                        ".x.....x."+
+                        "x..x.x..x"+
+                        ".x..x..x."+
                         "..x...x.."+
-                        ".x.x.x.x."+
-                        "x...x...x"
-                        , difficulty="Hard"))
+                        "...x.x..."+
+                        "....x...."
+                        , difficulty="Hard", max_attempts=5000))
 '''
+
+
 
 '''
 print(generate_puzzle(  ".xx....xx"+
@@ -65,6 +67,7 @@ print(generate_puzzle(  "..x..x..x"+
                         difficulty="Hard"))
 '''
 
+'''
 print(generate_puzzle(  "..xxxxx.."+
                         ".x.....x."+
                         "x.......x"+
@@ -75,3 +78,32 @@ print(generate_puzzle(  "..xxxxx.."+
                         ".x.....x."+
                         "..xxxxx..",
                         difficulty="Hard"))
+'''
+
+'''
+print(generate_puzzle(  "..xx.."+
+                        ".x..x."+
+                        "...x.."+
+                        "..x..."+
+                        ".x...."+
+                        ".xxxx.",
+                        side=6, difficulty="Hard"))
+'''
+
+'''
+print(generate_puzzle(  "..xx.."+
+                        ".x..x."+
+                        ".x..x."+
+                        ".x..x."+
+                        ".x..x."+
+                        "..xx..",
+                        side=6, difficulty="Hard"))
+'''
+
+print(generate_puzzle(  "..xx.."+
+                        ".x...."+
+                        ".xxx.."+
+                        ".x..x."+
+                        ".x..x."+
+                        "..xx..",
+                        side=6, difficulty="Hard"))
